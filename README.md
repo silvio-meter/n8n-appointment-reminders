@@ -6,7 +6,7 @@ If an appointment for tomorrow has no valid email, the workflow does not guess. 
 
 ## How it works
 
-1. **Schedule Trigger** runs every day at 09:00 in `Europe/Zagreb`. You can also click **Execute workflow** to run it once immediately.
+1. **Schedule Trigger** runs every day at 09:00 in `Europe/Zagreb`. **Manual Trigger** lets you click **Execute workflow** in the editor, or run `n8n execute --id=<workflow-id>` from the CLI, to run it once immediately.
 2. **Ucitaj termine** reads every row from the Google Sheet tab `Termini`.
 3. **Filtriraj sutrasnje termine** keeps only rows where all of this is true:
    - `datum` is tomorrow (computed in `Europe/Zagreb`, as `YYYY-MM-DD`)

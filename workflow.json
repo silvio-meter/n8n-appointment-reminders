@@ -305,6 +305,17 @@
           "name": "Google Sheets account"
         }
       }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -180
+      ],
+      "id": "44faaf82-0b9f-4207-a4fe-c67c808e11d9",
+      "name": "Manual Trigger"
     }
   ],
   "connections": {
@@ -375,6 +386,17 @@
         [
           {
             "node": "Oznaci za provjeru",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Ucitaj termine",
             "type": "main",
             "index": 0
           }
