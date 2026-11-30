@@ -1,0 +1,6 @@
+id_termina,ime,email,usluga,datum,vrijeme,status,podsjetnik_poslan,poslano_u,napomena
+T-001,Ana Horvat,ana.horvat@example.com,Kontrolni pregled,2026-12-01,09:30,zakazano,NE,,PRIMJER / TESTNI PODACI
+T-002,Marko Kovačević,marko.kovacevic@example.com,Servis vozila,2026-12-01,14:00,zakazano,NE,,PRIMJER / TESTNI PODACI
+T-003,Ivana Petrović,ivana.petrovic@example.com,Čišćenje zubnog kamenca,2026-12-01,11:00,zakazano,DA,2026-11-29 09:00:00,PRIMJER / TESTNI PODACI
+T-004,Petar Babić,nije-email,Terapija,2026-12-01,16:30,zakazano,NE,,PRIMJER / TESTNI PODACI
+T-005,Luka Novak,luka.novak@example.com,Zamjena ulja,2026-12-03,10:00,zakazano,NE,,PRIMJER / TESTNI PODACI

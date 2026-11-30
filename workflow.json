@@ -1,0 +1,389 @@
+{
+  "name": "Termini - podsjetnici",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "98dbc768-1889-4354-998f-1506e5587fc6",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Termini"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        260,
+        0
+      ],
+      "id": "4909ca61-a30d-4a82-bc6a-fb89fc8788d7",
+      "name": "Ucitaj termine",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const BUSINESS_NAME = 'YOUR_BUSINESS_NAME';\nconst TIME_ZONE = 'Europe/Zagreb';\n\nfunction asText(value) {\n  if (value === undefined || value === null) return '';\n  return String(value).trim();\n}\n\nfunction resolveNowDate() {\n  if (typeof $now !== 'undefined' && $now) {\n    if (typeof $now.setZone === 'function') {\n      const zoned = $now.setZone(TIME_ZONE);\n      if (zoned && typeof zoned.toJSDate === 'function') {\n        return zoned.toJSDate();\n      }\n    }\n    if ($now instanceof Date) return $now;\n  }\n  return new Date();\n}\n\nfunction todayInZagreb(dateObj) {\n  const parts = new Intl.DateTimeFormat('en-CA', {\n    timeZone: TIME_ZONE,\n    year: 'numeric',\n    month: '2-digit',\n    day: '2-digit',\n  }).formatToParts(dateObj);\n  const get = (type) => {\n    const part = parts.find((item) => item.type === type);\n    return part ? part.value : '';\n  };\n  return get('year') + '-' + get('month') + '-' + get('day');\n}\n\nfunction addDaysIso(iso, days) {\n  const match = String(iso).match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);\n  if (!match) return '';\n  const utc = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days));\n  return utc.toISOString().slice(0, 10);\n}\n\nfunction parseDateIso(value) {\n  const text = asText(value).replace(/\\.$/, '');\n  if (!text) return '';\n  if (/^\\d{4}-\\d{2}-\\d{2}/.test(text)) return text.slice(0, 10);\n  const match = text.match(/^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})$/);\n  if (match) {\n    return match[3] + '-' + match[2].padStart(2, '0') + '-' + match[1].padStart(2, '0');\n  }\n  return '';\n}\n\nfunction parseTimeHm(value) {\n  const text = asText(value);\n  if (!text) return '';\n  const match = text.match(/^(\\d{1,2}):(\\d{2})(?::\\d{2})?$/);\n  if (!match) return text;\n  return match[1].padStart(2, '0') + ':' + match[2];\n}\n\nfunction formatDateHr(iso) {\n  const match = String(iso).match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);\n  if (!match) return iso;\n  return match[3] + '.' + match[2] + '.' + match[1] + '.';\n}\n\nfunction isValidEmail(value) {\n  const email = asText(value);\n  if (!email) return false;\n  return /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$/.test(email);\n}\n\nfunction buildReminder(fields) {\n  const datumHr = formatDateHr(fields.datum);\n  const subject = 'Podsjetnik na termin, ' + datumHr + ' u ' + fields.vrijeme;\n  const body = [\n    'Poštovani/poštovana ' + fields.ime + ',',\n    '',\n    'podsjećamo Vas na dogovoreni termin.',\n    '',\n    'Usluga: ' + fields.usluga,\n    'Datum: ' + datumHr,\n    'Vrijeme: ' + fields.vrijeme,\n    '',\n    'Vaš termin je zabilježen kod ' + BUSINESS_NAME + '.',\n    '',\n    'Ako trebate premjestiti ili otkazati termin, odgovorite na ovu poruku.',\n    '',\n    'Srdačan pozdrav,',\n    BUSINESS_NAME,\n  ].join('\\n');\n  return { subject, body };\n}\n\nconst tomorrow = addDaysIso(todayInZagreb(resolveNowDate()), 1);\nconst results = [];\n\nfor (const item of $input.all()) {\n  const row = item.json || {};\n  const fields = {\n    id_termina: asText(row.id_termina),\n    ime: asText(row.ime),\n    email: asText(row.email),\n    usluga: asText(row.usluga),\n    datum: parseDateIso(row.datum),\n    vrijeme: parseTimeHm(row.vrijeme),\n    status: asText(row.status).toLowerCase(),\n    podsjetnik_poslan: asText(row.podsjetnik_poslan).toUpperCase(),\n    poslano_u: asText(row.poslano_u),\n    napomena: asText(row.napomena),\n  };\n\n  if (!fields.id_termina && !fields.datum) {\n    continue;\n  }\n\n  const alreadyHandled = fields.podsjetnik_poslan === 'DA' || fields.podsjetnik_poslan === 'ZA PROVJERU';\n  if (fields.datum !== tomorrow || fields.status !== 'zakazano' || alreadyHandled) {\n    continue;\n  }\n\n  const kontaktValjan = isValidEmail(fields.email);\n  let razlogProvjere = '';\n  let predmet = '';\n  let poruka = '';\n\n  if (kontaktValjan) {\n    const reminder = buildReminder(fields);\n    predmet = reminder.subject;\n    poruka = reminder.body;\n  } else {\n    razlogProvjere = fields.email ? 'Nije ispravan email' : 'Nedostaje email';\n  }\n\n  results.push({\n    json: {\n      ...fields,\n      sutra: tomorrow,\n      kontakt_valjan: kontaktValjan,\n      razlog_provjere: razlogProvjere,\n      predmet: predmet,\n      poruka: poruka,\n    },\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        0
+      ],
+      "id": "9db040cc-312b-4427-a38f-347086ae005f",
+      "name": "Filtriraj sutrasnje termine"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9b550722-d439-48b5-a87f-77855ea2cbeb",
+              "leftValue": "={{ $json.kontakt_valjan }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        860,
+        0
+      ],
+      "id": "dd132e94-05a4-4abf-90f1-77cb8690b457",
+      "name": "Ima li valjan email?"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Filtriraj sutrasnje termine').item.json.email }}",
+        "subject": "={{ $('Filtriraj sutrasnje termine').item.json.predmet }}",
+        "emailType": "text",
+        "message": "={{ $('Filtriraj sutrasnje termine').item.json.poruka }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1140,
+        -180
+      ],
+      "id": "99194742-5531-4d3c-8706-f29fc4bde3fa",
+      "name": "Posalji podsjetnik",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Termini"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id_termina": "={{ $('Filtriraj sutrasnje termine').item.json.id_termina }}",
+            "podsjetnik_poslan": "DA",
+            "poslano_u": "={{ $now.setZone('Europe/Zagreb').toFormat('yyyy-MM-dd HH:mm:ss') }}"
+          },
+          "matchingColumns": [
+            "id_termina"
+          ],
+          "schema": [
+            {
+              "id": "id_termina",
+              "displayName": "id_termina",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "podsjetnik_poslan",
+              "displayName": "podsjetnik_poslan",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "poslano_u",
+              "displayName": "poslano_u",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1420,
+        -180
+      ],
+      "id": "639fcec8-5542-467f-bb5d-bb9bae61e581",
+      "name": "Oznaci kao poslano",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_OWNER_EMAIL",
+        "subject": "=Termin za provjeru: {{ $('Filtriraj sutrasnje termine').item.json.id_termina }} {{ $('Filtriraj sutrasnje termine').item.json.ime }}",
+        "emailType": "text",
+        "message": "=Podsjetnik nije poslan jer email nije ispravan ili nedostaje.\n\nID termina: {{ $('Filtriraj sutrasnje termine').item.json.id_termina }}\nIme: {{ $('Filtriraj sutrasnje termine').item.json.ime }}\nDatum: {{ $('Filtriraj sutrasnje termine').item.json.datum }}\nVrijeme: {{ $('Filtriraj sutrasnje termine').item.json.vrijeme }}\nEmail: {{ $('Filtriraj sutrasnje termine').item.json.email }}\nRazlog: {{ $('Filtriraj sutrasnje termine').item.json.razlog_provjere }}\n",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1140,
+        180
+      ],
+      "id": "716e87d2-1a52-4c8e-a18e-57e96192f7aa",
+      "name": "Obavijest za provjeru",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Termini"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id_termina": "={{ $('Filtriraj sutrasnje termine').item.json.id_termina }}",
+            "podsjetnik_poslan": "ZA PROVJERU",
+            "napomena": "Nedostaje ili nije ispravan email"
+          },
+          "matchingColumns": [
+            "id_termina"
+          ],
+          "schema": [
+            {
+              "id": "id_termina",
+              "displayName": "id_termina",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "podsjetnik_poslan",
+              "displayName": "podsjetnik_poslan",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "napomena",
+              "displayName": "napomena",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1420,
+        180
+      ],
+      "id": "490284cc-94a0-433c-9db8-c6ada56a7ece",
+      "name": "Oznaci za provjeru",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Ucitaj termine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ucitaj termine": {
+      "main": [
+        [
+          {
+            "node": "Filtriraj sutrasnje termine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtriraj sutrasnje termine": {
+      "main": [
+        [
+          {
+            "node": "Ima li valjan email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ima li valjan email?": {
+      "main": [
+        [
+          {
+            "node": "Posalji podsjetnik",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Obavijest za provjeru",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Posalji podsjetnik": {
+      "main": [
+        [
+          {
+            "node": "Oznaci kao poslano",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obavijest za provjeru": {
+      "main": [
+        [
+          {
+            "node": "Oznaci za provjeru",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Zagreb"
+  }
+}
